@@ -652,6 +652,11 @@ tbody tr:nth-child(even) {
     }
 }
 
+.blogroll-content ul {
+    list-style: none;
+    padding-left: 0;
+}
+
 /* show blogroll list with two columns when there's enough space */
 @media screen and (min-width: 768px) {
     .blogroll-content ul {
