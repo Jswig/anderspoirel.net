@@ -593,6 +593,11 @@ tbody tr:nth-child(even) {
     margin-top: var(--space-md);
 }
 
+.blogroll-content ul {
+    list-style: none;
+    padding-left: 0;
+}
+
 @media screen and (max-width: 479px) {
     .post-list-item {
         align-items: flex-start;
@@ -652,10 +657,7 @@ tbody tr:nth-child(even) {
     }
 }
 
-.blogroll-content ul {
-    list-style: none;
-    padding-left: 0;
-}
+
 
 /* show blogroll list with two columns when there's enough space */
 @media screen and (min-width: 768px) {
