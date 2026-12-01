@@ -683,6 +683,10 @@ tbody tr:nth-child(even) {
         padding-left: var(--rule-outdent);
     }
 
+    .footnotes hr {
+        margin-left: calc(-1 * var(--rule-outdent));
+    }
+
     .page-bottom-separator {
         margin-left: calc(-1 * var(--rule-outdent));
         max-width: none;
