@@ -17,17 +17,19 @@ types.
 
 ## General column naming
 
-Column names travel with data even when column comments do not. In effect, the names
-are the only column documentation data consumers will always see: when a column is
-pulled into a graph axis label on a plot, an HTML table header in a generated report,
-or a join result, the name is carried through while the descriptions are lost.
+Clear column names are the best tool at your disposal to ensure end users understand
+you data model and downstream analyses. While you can (and should!)
+pack a lot of context into column comments, comments might not show up once the column is
+pulled into a join result, a graph axis label in a plot, or a table header in an
+agent-genereated report. In effect, names are the documentation that will most
+reliably make it to end users.
 
-Moreover, you can update a column's comment at any time whereas changing its
-name can be a breaking change. So it's worth the upfront effort to ensure the column
-names are clear.
+Moreover, column comment can be updated any time, whereas changing a name will often be
+be a breaking change. So it's worth the upfront effort to get the column names right.
 
-Use full word whenever possible in column names. When is doubt, I prefer to be
-slightly verbose. For instance, which version of this table will be easier to understand?
+With this in mind, avoid abbreviations in column names. When is doubt, I prefer to be
+slightly verbose, even if the resulting name is akward. To illustrate, which version of
+this table will be easier to understand?
 
 ```sql
 create table dev_rec_sess (
@@ -48,7 +50,6 @@ create table device_recording_sessions (
   stopped_at timestamp_tz
 );
 ```
-
 Use a consistent case for column names — even though many systems let you mix cases.
 I recommend using the default one in your system, which will either be `ALL_CAPS` or
 `snake_case`[^1]. Using the same example as before, this is a lot less nice to read
@@ -67,7 +68,7 @@ create table device_recording_sessions (
 
 Group related columns in the table, and add a shared prefix to columns that refer to the
 same entity, especially if it's not the entity that defines the "grain" of your table.
-Compare this:
+Compare these two versions of the same table:
 
 ```sql
 create table orders (
@@ -83,10 +84,7 @@ create table orders (
   sales_region varchar,
   submitted_at timestamp_tz
 );
-```
 
-To this:
-```sql
 create table orders (
   order_id integer,
   unit_count integer,
@@ -110,7 +108,7 @@ And what does `line` describe?
 
 You want an easy way to distinguish source system identifiers from
 surrogate keys generated for the data warehouse, since both often will live side-by-side
-in a table. I recommend a suffix in the column name, for instance `<entity>_<system>_id`
+in a table. I recommend a suffix in the column name, such as `<entity>_<system>_id`
 for source system keys and `<entity>_key` for surrogate keys. In the following table,
 it's immediately clear which attribute will let you look up a ticket in the source system:
 
@@ -125,8 +123,8 @@ create table support_tickets (
 
 ## Text
 
-There are really four different kinds of text-valued data from the point of view of a
-data warehouse[^2].
+There are really four different kinds of text-valued data to consider when modeling
+for analytics[^2].
 
 First are source system identifiers that happen to be strings. Think order codes, flight
 booking references, and so on. You can leave them as-is.
@@ -140,7 +138,7 @@ companies. There it's worth putting a lot of effort into data cleaning such that
 are consistent within a table and between tables (this is a really large topic —
 entity reconciliation — that's beyond the scope of this article).
 
-Last are enums, that is, text fields that are restricted to a limited set of values
+Last are enums, i.e. textual attributes that are restricted to a limited set of values
 known in advance. For instance, the names of the subscription tiers offered in your SaaS
 are probably an enum, but the names of your customer's companies aren't.
 
@@ -149,7 +147,7 @@ ISO 3166 for countries and subdivisions, and the IANA database for timezones. If
 the case, normalize everything to the standard.
 
 If not, I recommend normalizing them to a single style, usually either `snake_case` or
-`Title Case`. `snake_case` probably scans more nicely in code, and `Title Case` reads
+`Title Case` — `snake_case` probably scans more nicely in code, and `Title Case` reads
 more nicely if you pull enum values directly into a chart in your BI tool.
 
 Then there is the treatment of missing values. Avoid `null` in text columns (except for
@@ -206,11 +204,12 @@ if `x` counts a subset of a count `y` e.g. the proportion of produced pieces tha
 defective. I like a `_proportion` suffix for those. You should store proportions as a
 number between 0 and 1 instead of a percentage, since downstream computations will be
 more convenient with the 0-1 scale, and most BI tools can format this as a percentage
-for display..
+for display.
 
 You can come up with similar conventions for ratios (`x/y` where `x` is not a subset of
 `y`, `<x>_to_<y>_ratio`), relative differences (`(x-y)/y`, `<x>_to_<y>_relative_diff`),
-and any other dimensionless quantity.
+and any other dimensionless quantity. As with proportions, the unit scale will be more
+convenient than percentages (e.g. store a 1.4 ratio instead of 140%).
 
 Finally there are quantities with a dimension (think physical measurements). Take a
 `propeller_rotation_speed` column. Is it radians per second? rotations per minute?
@@ -236,62 +235,58 @@ select sum(unit_price_usd * unit_count) as known_sales_usd
 from order_items;
 ```
 
-This returns a incorrect answer, 700, whereas if the column used `null`, it would skip
-the row with a missing price and return the correct value, 800.
+This returns 700, whereas if we used `null` for missing values, `sum()` would skip the
+row with a missing price and return the correct total, 800.
 
 ## Timestamps
 
-For naming, `<event>_at` or `when_<event>` are widespread good conventions, pick one.
-There are two futher decisions to make: what the timestamp represents, and how it's
-stored.
+For column naming, both `<event>_at` or `when_<event>` are widespread, good conventions,
+pick one. There are two futher decisions to make: what the timestamp represents, and how
+it's stored.
 
-It's widely agreed that timestamps in a data warehouse should be in the UTC timezone
-by default. Local times have ambiguity and correctness issues - especially given the
-lackluster support for timezone arithmetic in most  warehouses - that I won't repeat
-here. This means you should also convert 3rd-party system timestamps to UTC if they
-aren't already.
+It's widely recommended to timestamps that represent a UTC time. Local times have
+ambiguity and correctness issues — especially given the lackluster support for timezones
+in most warehouses — that I won't repeat here. This also means you should convert
+3rd-party system timestamps to UTC if they aren't already.
 
-That being said, sometimes you will want to store a the local clock time in addition to
-UTC to make data interpretation easier (think the local time a shipment was
-delivered). Use a suffix that makes this explicit, e.g `<event_at>_local`, and include
-the local IANA timezone in another column so that interpretation is unambiguous. There
-are rare occasions where it make sense to record a standalone local timestamp
-without the corresponding UTC one, such as for future human events (think
-appointments or work schedules).
+That being said, sometimes you will want to record a local time in addition to
+UTC to make data interpretation easier (for instance, an analyst might want to know the
+local time a shipment was delivered). Use a suffix that makes this explicit, e.g.
+`<event_at>_local`, and include the local IANA timezone in another column so that
+interpretation is unambiguous. Rarely, it will make sense to record a standalone local
+timestamp without a corresponding UTC on. This shows up most often for future human
+events (think appointments or work schedules).
 
-If your warehouse does give you the option to store an explicit timezone offset (many,
-such as BigQuery, don't), I recommend doing so, since it lessen the risk
-of a client misinterpreting them. For instance, the `snowflake-python-connector` will
-translate Snowflake `timestamp_ntz` to a naive Python `datetime`, but will emit a
-timezone-aware `datetime` for `timestamp_tz`.
+If your warehouse data types give you the option to store timestamps with an explicit
+timezone offset (many, such as BigQuery, don't), I recommend doing so, since it lessens
+the risk of mis-interpretation on the client. For instance, the
+`snowflake-python-connector` will translate Snowflake `timestamp_ntz` to a naive Python
+`datetime` ([which is bad](https://blog.ganssle.io/articles/2019/11/utcnow.html?utm_source=chatgpt.com)),
+but will emit a timezone-aware `datetime` for `timestamp_tz`.
 
 Many client systems downcast calendar dates to timestamps, so it's worth using names
-that make the interpretation clear regardless of the final type. I like `<event>_at`
-for timestamps and `<event>_date` for calendar date.
+that make the interpretation clear regardless of the final type, such as `<event>_date`
+and `<event>_date_local`.
 
 For durations, your data warehouse might not have a native data type for this, and even
 if it does, it might not be very portable across client systems. Use a floating point
-number, in the most natural unit for the measurement (this will vary depending on the
-process you're modeling): `user_session_length_minutes`, `in_flight_time_hours`, and so
-on.
+number, in the most natural unit for the context: `user_session_length_minutes`,
+`in_flight_time_hours`, and so on.
 
 ## Booleans
 
-Fist to get naming conventions out of the way. Many people use `is_` and `has_` prefixes
+To get naming conventions out of the way, I like `is_` and `has_` prefixes
 for boolean columns: `is_enterprise_account`, `has_credit_card_on_file`.
 
-A good entity-relationship modeler will tell you to almost never use a boolean. In
-modeling data for analytics, boolean columns have defendable use, but as we will see
-their use must be deliberate.
+What's more interesting is what boolean columns say about your overall data model.
+While a good entity-relationship modeler will tell you to nearly
+[never use a boolean](https://blog.gpkb.org/posts/no-booleans-in-normalised-model/),
+in analytics boolean columns do have a defendable use, but as we will see it's narrower
+than you might initially think.
 
-I consider booleans in user-facing data model a "code smell", by which I mean that they
-aren't necessarily a problem but warrant careful consideration.
-I find big groupings of booleans suspect. For example, con
-
-Will be clearer with an example
-
+Consider this example with six boolean columns:
 ```sql
-create table order_item (
+create table order_items (
   order_key integer,
   order_code varchar,
   customer_email varchar,
@@ -300,36 +295,45 @@ create table order_item (
   is_comped_order bool,
   is_part_of_revenue bool,
   is_internal_user bool,
-  is_demo_order bool,
+  is_virtual_demo_order bool,
   is_enterprise_account,
   is_personal_account,
   submitted_at timestamp_tz
-)
+);
 ```
 
-`is_part_of_revenue`, `is_comped_order`, `is_demo`, `is_internal_user`. Do I ever *not*
-want to filter out records with `is_demo` and `is_internal_user` in a standard revenue
-analytics use case?
+On one hand you have attributes like `is_demo` and `is_internal_user`. Do I ever *not*
+want to filter out records with `is_virtual_demo_order` or `is_internal_user` in a
+standard sales analytics use case? When you see a boolean column, you should be asking
+yourself "Could I have been more opinionated as a data modeler"? "Am I presenting the
+user with everything that's has been recorded instead of identifying the subset that's
+actually analytically relevant"?
 
-Booleans force me to ask a question? Could I have been more opinionated as a data
-modeler. Am I avoiding thinking about the actual use cases, the actual business process
-by simply presenting the user with everything that has been recorded instead of figuring
-the subset that's actually analytically relevant?
+Oftentimes you will find that the boolean attribute should be replaced with a filter
+upstream. Leaving `is_virtual_demo_order` in the data model just invites a mistake in
+the 99.9% of analyses that only care about actual orders.
 
-And on the other hand, am I forcing a boolean into something that should really just be
-a category? If they are truly mutually exclusive, are my data consumers best served by
-`is_enterprise` versus `is_single_user` versus a simple `account_type` column with value
-`('individual', 'enterprise')` ?
+And on the other hand, consider `is_enterprise_account` and `is_personal_account`. If
+they are mutually exclusive, would it not be simpler to have a single `account_type`
+column with allowed values `('Personal', 'Enterprise')`? Will I have a proliferation
+of boolean attributes as new kinds of accounts are added in the future?[^6]
+
+Finally, groups of booleans, taken together, can pose an interpretation difficulty:
+is it possible for `is_comped_order` and `is_part_of_revenue` to be simultaneously true?
+Hard to know without checking actual values or the source code, which again invites
+interpretation errors. On the other hand, if these can be collapsed into a single enum
+text column, these will be no ambiguity as to which values are mutually exclusive.
 
 Sometimes there truly are facts that exist at the same grain, with the same measures and
 dimensions, and some but not a supermajority of the analyses filter on a binary yes/no.
 Then sure, add the boolean.
 
-I find that booleans columns are often best transformed into filters in your table
-source definition. But consider which ones of
-these should be "pushed down" to a `where` in the fact table definition instead.
-Assuming you have good table descriptions and names, it's much less likely that your
-users select the wrong table, rather than forget to filter on a boolean column.
+{{< break >}}
+
+To encode additional "type" information about how to interpret a column in its name. Data types
+likes number, text and times require specially consideration to behave nicely with your
+data consumer's typica clients and queriess. Akward
+columns can in fact hint at improvements in the overall data model.
 
 
 [^1]: For instance, Snowflake is default uppercase and will fold any unquoted
@@ -346,3 +350,9 @@ attribute contains nulls.
 
 [^5]: For some reason this is an extremely tempting mistake in practice, to the point
 that I've encountered it in every data job I've had.
+
+[^6]: This is very similar to the argument against booleans in entity-relationship
+modeling. Arguably, the problem is lesser in analytics: since data consistency should
+be enforced by the source systems, it it not a problem to encode redundant information
+in two mutually exclusive boolean attributes. And you can more reliably count on
+data users to do `where is_enterprise_account` than `where account_type = 'Enterprise'`.
