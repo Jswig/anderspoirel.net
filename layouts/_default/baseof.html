@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
     <link rel="stylesheet" href="{{ relURL "css/styles.css" }}">
     <script src="{{ relURL "js/theme.js" }}" defer></script>
-    <script type="module" src="{{ relURL "js/vendor/justif-0.9.1.min.js" }}" data-justif-selector=".page-main article > p:not(.page-title-date), .page-main > p:not(.blog-description), .blogroll-content > p"></script>
+    <script type="module" src="{{ relURL "js/vendor/justif-0.9.1.min.js" }}" data-justif-selector=".prose > p"></script>
     <title>{{ .Title }} - {{ .Site.Title }}</title>
   </head>
   <body class="page-body">
@@ -31,7 +31,7 @@
     <main class="page-main">
       {{ block "main" . }}{{ end }}
     </main>
-    <div class="page-bottom-separator"><span>***</span></div>
+    <div class="page-bottom-separator"></div>
     <footer class="page-footer">
       <p>Comments? <a href="mailto:contact@anderspoirel.net">Send me an email.</a></p>
       <form
