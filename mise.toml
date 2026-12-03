@@ -1,3 +1,4 @@
 [tools]
 hugo = "latest"
 uv = "latest"
+"pipx:mdformat" = "latest"
