@@ -3,6 +3,7 @@ title: "Designing better table columns for analytics"
 date: 2026-11-15T20:05:27-08:00
 tags: []
 draft: false
+favorite: true
 assumed_audience: "data and analytics engineers"
 ---
 
@@ -24,10 +25,11 @@ pulled into a join result, a graph axis label in a plot, or a table header in an
 agent-genereated report. In effect, names are the documentation that will most
 reliably make it to end users.
 
-Moreover, column comment can be updated any time, whereas changing a name will often be
-be a breaking change. So it's worth the upfront effort to get the column names right.
+Moreover, you can update column comments without any adverse consequences, whereas
+changing a name will usually be a breaking change. So column names deserve careful,
+upfront, consideration.
 
-With this in mind, avoid abbreviations in column names. When is doubt, I prefer to be
+With this in mind, avoid abbreviations in names. When is doubt, I prefer to be
 slightly verbose, even if the resulting name is akward. To illustrate, which version of
 this table will be easier to understand?
 
@@ -209,7 +211,7 @@ for display.
 You can come up with similar conventions for ratios (`x/y` where `x` is not a subset of
 `y`, `<x>_to_<y>_ratio`), relative differences (`(x-y)/y`, `<x>_to_<y>_relative_diff`),
 and any other dimensionless quantity. As with proportions, the unit scale will be more
-convenient than percentages (e.g. store a 1.4 ratio instead of 140%).
+convenient computationally than percentages (e.g. store a 1.4 ratio instead of 140%).
 
 Finally there are quantities with a dimension (think physical measurements). Take a
 `propeller_rotation_speed` column. Is it radians per second? rotations per minute?
@@ -244,33 +246,33 @@ For column naming, both `<event>_at` or `when_<event>` are widespread, good conv
 pick one. There are two futher decisions to make: what the timestamp represents, and how
 it's stored.
 
-It's widely recommended to timestamps that represent a UTC time. Local times have
+You should default to timestamps that represent a UTC time. Local times have
 ambiguity and correctness issues — especially given the lackluster support for timezones
 in most warehouses — that I won't repeat here. This also means you should convert
-3rd-party system timestamps to UTC if they aren't already.
+timestamps from a 3rd party to UTC if they aren't already.
 
-That being said, sometimes you will want to record a local time in addition to
-UTC to make data interpretation easier (for instance, an analyst might want to know the
-local time a shipment was delivered). Use a suffix that makes this explicit, e.g.
-`<event_at>_local`, and include the local IANA timezone in another column so that
-interpretation is unambiguous. Rarely, it will make sense to record a standalone local
-timestamp without a corresponding UTC on. This shows up most often for future human
-events (think appointments or work schedules).
+That being said, sometimes recording a local time in addition to UTC will be useful.
+For instance, an analyst might want to know the local time a shipment was delivered.
+Use a suffix that makes this explicit, e.g. `<event_at>_local`, and include the local
+IANA timezone in another column so that interpretation is unambiguous. Rarely, it will
+make sense to record a standalone local timestamp without a corresponding UTC one. This
+shows up most often for future human events (think appointments or work schedules).
 
 If your warehouse data types give you the option to store timestamps with an explicit
 timezone offset (many, such as BigQuery, don't), I recommend doing so, since it lessens
 the risk of mis-interpretation on the client. For instance, the
-`snowflake-python-connector` will translate Snowflake `timestamp_ntz` to a naive Python
-`datetime` ([which is bad](https://blog.ganssle.io/articles/2019/11/utcnow.html?utm_source=chatgpt.com)),
-but will emit a timezone-aware `datetime` for `timestamp_tz`.
+`snowflake-python-connector` will translate a Snowflake `timestamp_ntz` to a naive Python
+`datetime` ([which is bad](https://blog.ganssle.io/articles/2019/11/utcnow.html)),
+but will emit offset-aware `datetime` for `timestamp_tz`.
 
 Many client systems downcast calendar dates to timestamps, so it's worth using names
 that make the interpretation clear regardless of the final type, such as `<event>_date`
-and `<event>_date_local`.
+and `<event>_date_local`. It's still good to use the warehouse's native type for dates,
+though.
 
 For durations, your data warehouse might not have a native data type for this, and even
-if it does, it might not be very portable across client systems. Use a floating point
-number, in the most natural unit for the context: `user_session_length_minutes`,
+if it does, support in client systems will be uneven. Use a floating point number,
+in the most natural unit for the context: `user_session_length_minutes`,
 `in_flight_time_hours`, and so on.
 
 ## Booleans
@@ -316,7 +318,7 @@ the 99.9% of analyses that only care about actual orders.
 And on the other hand, consider `is_enterprise_account` and `is_personal_account`. If
 they are mutually exclusive, would it not be simpler to have a single `account_type`
 column with allowed values `('Personal', 'Enterprise')`? Will I have a proliferation
-of boolean attributes as new kinds of accounts are added in the future?[^6]
+of boolean attributes as new accounts types are added in the future?
 
 Finally, groups of booleans, taken together, can pose an interpretation difficulty:
 is it possible for `is_comped_order` and `is_part_of_revenue` to be simultaneously true?
@@ -324,9 +326,10 @@ Hard to know without checking actual values or the source code, which again invi
 interpretation errors. On the other hand, if these can be collapsed into a single enum
 text column, these will be no ambiguity as to which values are mutually exclusive.
 
-Sometimes there truly are facts that exist at the same grain, with the same measures and
-dimensions, and some but not a supermajority of the analyses filter on a binary yes/no.
-Then sure, add the boolean.
+What's a valid use of boolean attributes then? Sometimes there truly are events that
+make sense to represent at the same grain, with the same attributes, and many but not
+a supermajority of expected analyses will filter on a yes-or-no question. An airline
+might have a data model for flights at an airline with an `is_delayed` attribute[^6].
 
 {{< break >}}
 
@@ -335,7 +338,6 @@ likes number, text and times require specially consideration to behave nicely wi
 data consumer's typica clients and queriess. Akward
 columns can in fact hint at improvements in the overall data model.
 
-
 [^1]: For instance, Snowflake is default uppercase and will fold any unquoted
 identifiers to uppercase, whereas Postgres is default lowercase and will fold any
 unquoted identifiers to lowercase.
@@ -343,7 +345,7 @@ unquoted identifiers to lowercase.
 [^2]: This is partly because most systems do not have good support for enums,
 and even if they do, many clients will just interpret them as text values.
 
-[^3]: I've seen even frontier LLMs make this mistake when they forget to check if an
+[^3]: Even frontier LLMs sometimes make this mistake when they forget to check if an
 attribute contains nulls.
 
 [^4]: See Ralp Kimball's [Dealing with Nulls in the Dimensional Model](https://www.kimballgroup.com/2003/02/design-tip-43-dealing-with-nulls-in-the-dimensional-model/).
@@ -351,8 +353,6 @@ attribute contains nulls.
 [^5]: For some reason this is an extremely tempting mistake in practice, to the point
 that I've encountered it in every data job I've had.
 
-[^6]: This is very similar to the argument against booleans in entity-relationship
-modeling. Arguably, the problem is lesser in analytics: since data consistency should
-be enforced by the source systems, it it not a problem to encode redundant information
-in two mutually exclusive boolean attributes. And you can more reliably count on
-data users to do `where is_enterprise_account` than `where account_type = 'Enterprise'`.
+[^6]: In analytics, since unlike transactional workload, it's even acceptable for such
+a boolean attribute to repeat informations that's already encoded in an enum column, as
+long as it makes the most common analysis paths clearer.
