@@ -1,8 +1,10 @@
 {{ define "main" }}
 
-<h1 class="page-title">{{ .Title }}</h1>
+<header class="page-heading">
+    <h1 class="page-title">{{ .Title }}</h1>
+</header>
 
-<div class="blogroll-content">
+<div class="blogroll-content prose">
 {{ .Content }}
 </div>
 
